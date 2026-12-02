@@ -5,11 +5,19 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:ui": "playwright test"
   },
   "packageManager": "pnpm@11.5.2",
   "devDependencies": {
+    "@playwright/test": "1.55.0",
+    "@types/three": "0.170.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "three": "0.170.0"
   }
 }
