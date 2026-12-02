@@ -12,8 +12,11 @@ uniform vec2 uParallax;
 uniform int uFishCount;
 uniform vec4 uFish[MAX_FISH];      // x, y, size, depth
 uniform vec4 uFishDir[MAX_FISH];   // forward x, forward y, phase, hue
+uniform float uFishPanic[MAX_FISH]; // 0 calm, 1 fleeing
 uniform int uFoodCount;
 uniform vec4 uFood[MAX_FOOD];      // x, y
+uniform int uPebbleCount;
+uniform vec4 uPebbles[MAX_PEBBLES]; // x, y, radius, shade
 
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -86,6 +89,20 @@ void main() {
   float caust = caustic(causticUv, uTime * 0.4);
   col = mix(col, sand + vec3(0.55, 0.9, 0.85) * caust * 0.35, sandMask);
 
+  // Pebbles lying on the sand, each one a little different in colour and size.
+  for (int i = 0; i < MAX_PEBBLES; i++) {
+    if (i >= uPebbleCount) break;
+    vec4 pb = uPebbles[i];
+    vec2 q = p - pb.xy;
+    // Slightly flattened, so they read as stones lying down.
+    float d = length(q * vec2(1.0, 1.4)) - pb.z;
+    float a = 1.0 - smoothstep(-0.002, 0.002, d);
+    // A soft light spot on the upper left of each stone.
+    float highlight = max(0.0, 1.0 - length(q + vec2(pb.z, -pb.z) * 0.4) / pb.z) * 0.25;
+    vec3 stone = mix(vec3(0.28, 0.27, 0.26), vec3(0.62, 0.58, 0.52), pb.w) + highlight;
+    col = mix(col, stone * (0.85 + 0.15 * caust), a);
+  }
+
   // Fish, drawn back to front as given (main.ts sorts them by depth).
   for (int i = 0; i < MAX_FISH; i++) {
     if (i >= uFishCount) break;
@@ -104,8 +121,10 @@ void main() {
     float lx = dot(delta, fwd) / s;
     float ly = dot(delta, side) / s;
 
-    // The body bends side to side, more towards the tail.
-    float wiggle = sin(uTime * 6.0 + fb.z - lx * 3.0) * 0.12 * clamp(-lx, 0.0, 1.0);
+    // The body bends side to side, more towards the tail. A fleeing fish thrashes its tail.
+    float panic = uFishPanic[i];
+    float wiggle = sin(uTime * (6.0 + 10.0 * panic) + fb.z - lx * 3.0)
+      * (0.12 + 0.15 * panic) * clamp(-lx, 0.0, 1.0);
     ly -= wiggle;
 
     // Body: an ellipse about one fish long. The distance is in fish lengths.

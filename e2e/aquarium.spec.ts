@@ -79,6 +79,51 @@ test('clicking drops food and pointer movement does not break the page', async (
   expect(errors).toEqual([]);
 });
 
+test('shift + click drops a pebble, a plain click drops food', async ({ page }) => {
+  const app = page.locator('#app');
+  await expect(app).not.toHaveAttribute('data-pebbles', /.+/);
+  await expect(app).not.toHaveAttribute('data-food', /.+/);
+
+  await page.mouse.click(300, 560);
+  await expect(app).toHaveAttribute('data-food', '1');
+  await expect(app).not.toHaveAttribute('data-pebbles', /.+/);
+
+  await page.keyboard.down('Shift');
+  await page.mouse.click(700, 540);
+  await page.keyboard.up('Shift');
+  await expect(app).toHaveAttribute('data-pebbles', '1');
+  await expect(app).toHaveAttribute('data-food', '1');
+});
+
+test('shift + click keeps the page free of errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+
+  await page.keyboard.down('Shift');
+  for (let i = 0; i < 40; i++) await page.mouse.click(20 + i * 28, 580);
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(300);
+
+  expect(errors).toEqual([]);
+});
+
+test('the help panel is visible on the right and lists the controls', async ({ page }) => {
+  const panel = page.locator('#help');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('Shift + click');
+  await expect(panel).toContainText('Click');
+  await expect(panel).toContainText('Move');
+
+  const help = await panel.boundingBox();
+  const viewport = page.viewportSize();
+  expect(help).not.toBeNull();
+  expect((help?.x ?? 0) + (help?.width ?? 0)).toBeGreaterThan((viewport?.width ?? 0) - 40);
+  expect(help?.x ?? 0).toBeGreaterThan((viewport?.width ?? 0) / 2);
+});
+
 test('has no errors on load', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -93,6 +138,10 @@ test('has no errors on load', async ({ page }) => {
 
 test('writes the shared picture when asked to', async ({ page }) => {
   test.skip(process.env.UPDATE_PREVIEW !== '1', 'set UPDATE_PREVIEW=1 to rewrite public/preview.png');
+  // A few pebbles of different sizes on the sand, so the picture shows them.
+  await page.keyboard.down('Shift');
+  for (const x of [180, 420, 760, 980]) await page.mouse.click(x, 585);
+  await page.keyboard.up('Shift');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: previewPath, clip: { x: 0, y: 0, width: 1200, height: 630 } });
 });

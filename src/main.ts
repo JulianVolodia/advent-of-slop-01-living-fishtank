@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import fragmentSource from './aquarium.frag.glsl?raw';
 import { MAX_FISH, MAX_FOOD, type Fish, type Food, createFish, stepFish, stepFood } from './fish';
+import { MAX_PEBBLES, type Pebble, addPebble, createPebble } from './pebbles';
 
 const vertexSource = `
   varying vec2 vUv;
@@ -33,7 +34,9 @@ function start(root: HTMLElement): void {
 
   const fishVectors = Array.from({ length: MAX_FISH }, () => new THREE.Vector4());
   const headingVectors = Array.from({ length: MAX_FISH }, () => new THREE.Vector4());
+  const panicValues = Array.from({ length: MAX_FISH }, () => 0);
   const foodVectors = Array.from({ length: MAX_FOOD }, () => new THREE.Vector4());
+  const pebbleVectors = Array.from({ length: MAX_PEBBLES }, () => new THREE.Vector4());
 
   const uniforms = {
     uTime: { value: 0 },
@@ -42,15 +45,18 @@ function start(root: HTMLElement): void {
     uFishCount: { value: 0 },
     uFish: { value: fishVectors },
     uFishDir: { value: headingVectors },
+    uFishPanic: { value: panicValues },
     uFoodCount: { value: 0 },
     uFood: { value: foodVectors },
+    uPebbleCount: { value: 0 },
+    uPebbles: { value: pebbleVectors },
   };
 
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: vertexSource,
     // The sizes are compiled into the shader; the uniform arrays need them.
-    fragmentShader: `#define MAX_FISH ${MAX_FISH}\n#define MAX_FOOD ${MAX_FOOD}\n${fragmentSource}`,
+    fragmentShader: `#define MAX_FISH ${MAX_FISH}\n#define MAX_FOOD ${MAX_FOOD}\n#define MAX_PEBBLES ${MAX_PEBBLES}\n${fragmentSource}`,
     depthTest: false,
   });
   const scene = new THREE.Scene();
@@ -61,6 +67,7 @@ function start(root: HTMLElement): void {
   const bounds = { halfWidth: 0.5, halfHeight: 0.5 };
   const fish: Fish[] = Array.from({ length: FISH_COUNT }, () => createFish(bounds));
   const food: Food[] = [];
+  const pebbles: Pebble[] = [];
   const pointer = { x: 0, y: 0, active: false };
   const parallaxTarget = new THREE.Vector2();
 
@@ -88,8 +95,15 @@ function start(root: HTMLElement): void {
   window.addEventListener('pointermove', setPointer);
   window.addEventListener('pointerdown', (event) => {
     setPointer(event);
+    if (event.shiftKey) {
+      // Shift + click drops a pebble that settles on the sand.
+      addPebble(pebbles, createPebble(pointer.x));
+      root.dataset.pebbles = String(pebbles.length);
+      return;
+    }
     if (food.length >= MAX_FOOD) food.shift();
     food.push({ x: pointer.x, y: pointer.y });
+    root.dataset.food = String(food.length);
   });
   window.addEventListener('pointerout', (event) => {
     if (event.relatedTarget === null) pointer.active = false;
@@ -117,11 +131,15 @@ function start(root: HTMLElement): void {
       const fy = speed > 1e-4 ? f.vy / speed : 0;
       fishVectors[i]?.set(f.x, f.y, f.size, f.depth);
       headingVectors[i]?.set(fx, fy, f.phase, f.hue);
+      panicValues[i] = f.panic;
     });
     uniforms.uFishCount.value = sorted.length;
 
     food.forEach((pellet, i) => foodVectors[i]?.set(pellet.x, pellet.y, 0, 0));
     uniforms.uFoodCount.value = food.length;
+
+    pebbles.forEach((stone, i) => pebbleVectors[i]?.set(stone.x, stone.y, stone.radius, stone.shade));
+    uniforms.uPebbleCount.value = pebbles.length;
 
     uniforms.uTime.value = time;
     renderer.render(scene, camera);

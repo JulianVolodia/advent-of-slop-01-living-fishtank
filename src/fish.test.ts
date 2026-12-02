@@ -17,6 +17,7 @@ function fishAt(x: number, y: number, depth = 0): Fish {
     tx: x,
     ty: y,
     retarget: 100,
+    panic: 0,
   };
 }
 
@@ -106,6 +107,49 @@ describe('stepFish', () => {
       stepFish(far, 1 / 60, bounds, [], noPointer);
     }
     expect(Math.abs(far.vx)).toBeLessThan(Math.abs(near.vx));
+  });
+});
+
+describe('fleeing from the pointer', () => {
+  const pointerAt = (x: number, y: number) => ({ x, y, active: true });
+
+  it('starts panicking when the pointer comes within the flee radius', () => {
+    const fish = fishAt(0.1, 0);
+    stepFish(fish, 1 / 60, bounds, [], pointerAt(0, 0));
+    expect(fish.panic).toBe(1);
+  });
+
+  it('stays calm when the pointer is out of reach', () => {
+    const fish = fishAt(0.6, 0);
+    stepFish(fish, 1 / 60, bounds, [], pointerAt(0, 0));
+    expect(fish.panic).toBe(0);
+  });
+
+  it('darts away from the pointer, whatever its goal was', () => {
+    const fish = fishAt(0.1, 0);
+    fish.tx = -0.8;
+    fish.ty = 0;
+    for (let i = 0; i < 30; i++) stepFish(fish, 1 / 60, bounds, [], pointerAt(0, 0));
+    expect(fish.x).toBeGreaterThan(0.1);
+  });
+
+  it('swims faster while panicking than when calm', () => {
+    const calm = fishAt(0.8, 0);
+    const scared = fishAt(0.1, 0);
+    calm.tx = 0.8;
+    calm.ty = 0;
+    scared.tx = 0.8;
+    scared.ty = 0;
+    stepFish(calm, 1 / 60, bounds, [], noPointer);
+    stepFish(scared, 1 / 60, bounds, [], pointerAt(0, 0));
+    expect(Math.hypot(scared.vx, scared.vy)).toBeGreaterThan(Math.hypot(calm.vx, calm.vy) * 1.5);
+  });
+
+  it('calms down again after getting away', () => {
+    const fish = fishAt(0.1, 0);
+    stepFish(fish, 1 / 60, bounds, [], pointerAt(0, 0));
+    for (let i = 0; i < 120; i++) stepFish(fish, 1 / 60, bounds, [], noPointer);
+    expect(fish.panic).toBe(0);
   });
 });
 

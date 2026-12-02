@@ -29,6 +29,30 @@
         height: 100%;
         touch-action: none;
       }
+      #help {
+        position: fixed;
+        top: 3rem;
+        right: 0.75rem;
+        z-index: 10;
+        max-width: 15rem;
+        padding: 0.5rem 0.8rem;
+        border-radius: 0.5rem;
+        background: rgba(6, 32, 42, 0.72);
+        color: #f6ecd6;
+        font: 0.8125rem/1.45 system-ui, sans-serif;
+      }
+      #help summary {
+        cursor: pointer;
+        font-weight: 700;
+      }
+      #help ul {
+        margin: 0.4rem 0 0;
+        padding-left: 1rem;
+      }
+      #help kbd {
+        font: inherit;
+        font-weight: 700;
+      }
       #app p {
         margin: 0;
         padding: 2rem;
@@ -43,5 +67,15 @@
     <!-- day: the day of December this was made for, 1 to 24. -->
     <advent-badge day="1"></advent-badge>
     <main id="app"></main>
+    <aside id="help">
+      <details open>
+        <summary>Help</summary>
+        <ul>
+          <li><kbd>Move</kbd>: the layers shift, the fish flee from the pointer</li>
+          <li><kbd>Click</kbd>: drop a pellet of food</li>
+          <li><kbd>Shift + click</kbd>: drop a pebble on the sand</li>
+        </ul>
+      </details>
+    </aside>
   </body>
 </html>

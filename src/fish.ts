@@ -5,6 +5,9 @@
 export const MAX_FISH = 24;
 export const MAX_FOOD = 12;
 
+// Within this distance of the pointer a fish panics and darts away from it.
+export const FLEE_RADIUS = 0.3;
+
 export interface Fish {
   x: number;
   y: number;
@@ -17,6 +20,8 @@ export interface Fish {
   tx: number;
   ty: number;
   retarget: number;
+  // 0 calm, 1 fleeing from the pointer. It fades out after the fish gets away.
+  panic: number;
 }
 
 export interface Food {
@@ -51,6 +56,7 @@ export function createFish(bounds: Bounds): Fish {
     tx: 0,
     ty: 0,
     retarget: 0,
+    panic: 0,
   };
 }
 
@@ -60,8 +66,9 @@ export function pickTarget(fish: Fish, bounds: Bounds): void {
   fish.retarget = random(2, 6);
 }
 
-// One step of the simulation. Steering toward a goal, with a soft push away from the walls,
-// the pointer (fish scatter from it) and food (fish swim to the nearest pellet and eat it).
+// One step of the simulation. A fish near the pointer flees from it at a burst of speed;
+// otherwise it swims to its goal, or to the nearest pellet of food, and eats it.
+// Near the glass it always turns back in.
 export function stepFish(
   fish: Fish,
   dt: number,
@@ -69,43 +76,46 @@ export function stepFish(
   food: Food[],
   pointer: Pointer,
 ): void {
-  const speed = (0.12 + 0.1 * (1 - fish.depth)) * (1 - 0.35 * fish.depth);
+  const cruise = (0.12 + 0.1 * (1 - fish.depth)) * (1 - 0.35 * fish.depth);
 
-  fish.retarget -= dt;
-  if (fish.retarget <= 0) pickTarget(fish, bounds);
-
-  let gx = fish.tx - fish.x;
-  let gy = fish.ty - fish.y;
-
-  let nearest: Food | null = null;
-  let nearestDist = 0.8;
-  for (const pellet of food) {
-    const d = Math.hypot(pellet.x - fish.x, pellet.y - fish.y);
-    if (d < nearestDist) {
-      nearestDist = d;
-      nearest = pellet;
-    }
-  }
-  if (nearest !== null) {
-    gx = nearest.x - fish.x;
-    gy = nearest.y - fish.y;
+  const distToPointer = pointer.active ? Math.hypot(fish.x - pointer.x, fish.y - pointer.y) : Infinity;
+  if (distToPointer < FLEE_RADIUS) {
+    fish.panic = 1;
+  } else {
+    fish.panic = Math.max(0, fish.panic - dt * 0.6);
   }
 
-  let steerX = gx;
-  let steerY = gy;
-  const goalLength = Math.hypot(steerX, steerY) || 1;
-  steerX /= goalLength;
-  steerY /= goalLength;
+  let steerX: number;
+  let steerY: number;
 
-  if (pointer.active) {
-    const px = fish.x - pointer.x;
-    const py = fish.y - pointer.y;
-    const pd = Math.hypot(px, py);
-    if (pd < 0.2 && pd > 1e-4) {
-      const push = (0.2 - pd) / 0.2;
-      steerX += (px / pd) * push * 3;
-      steerY += (py / pd) * push * 3;
+  if (fish.panic > 0 && distToPointer < FLEE_RADIUS) {
+    // Dart straight away from the pointer, ignoring goal and food.
+    steerX = fish.x - pointer.x;
+    steerY = fish.y - pointer.y;
+    if (Math.hypot(steerX, steerY) < 1e-4) steerX = Math.sign(fish.x) || 1;
+  } else {
+    fish.retarget -= dt;
+    if (fish.retarget <= 0) pickTarget(fish, bounds);
+
+    let gx = fish.tx - fish.x;
+    let gy = fish.ty - fish.y;
+
+    let nearest: Food | null = null;
+    let nearestDist = 0.8;
+    for (const pellet of food) {
+      const d = Math.hypot(pellet.x - fish.x, pellet.y - fish.y);
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = pellet;
+      }
     }
+    if (nearest !== null) {
+      gx = nearest.x - fish.x;
+      gy = nearest.y - fish.y;
+    }
+
+    steerX = gx;
+    steerY = gy;
   }
 
   // Near the glass, never steer outwards: turn back in.
@@ -115,11 +125,12 @@ export function stepFish(
   if (edgeY < 0.12 && Math.sign(steerY) === Math.sign(fish.y)) steerY = -steerY;
 
   const steerLength = Math.hypot(steerX, steerY) || 1;
+  // A panicking fish is faster and turns sharper.
+  const speed = cruise * (1 + 2.5 * fish.panic);
   const wantVx = (steerX / steerLength) * speed;
   const wantVy = (steerY / steerLength) * speed;
 
-  // Turn gently rather than snapping.
-  const turn = Math.min(1, dt * 1.8);
+  const turn = Math.min(1, dt * (1.8 + 8 * fish.panic));
   fish.vx += (wantVx - fish.vx) * turn;
   fish.vy += (wantVy - fish.vy) * turn;
 
